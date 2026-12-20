@@ -435,18 +435,18 @@ async function calibrate(){
 async function check(){
   if(!running||!model) return calibrate();
   const c=$('cal'), t=$('calT'), m=$('calM'); c.style.display='block'; setPanel(false);
-  $('calP').textContent='Two more dots to check the aim.'; await sleep(1300); $('calP').textContent='';
+  $('calP').textContent='Aim check: two dots. Look at each one until it shrinks. After each, an orange ring shows where it thought you were looking.'; await sleep(3500); $('calP').textContent='';
   const offs=[];
   for(const py of [.3,.7]){
     const X=innerWidth/2, Y=py*innerHeight;
     t.style.left=X+'px'; t.style.top=Y+'px'; t.style.transform='scale(1.6)';
-    await sleep(650); t.style.transform='scale(.7)';
-    const ps=(await collect(1000)).map(o=>predict(o,false)).filter(Boolean);
+    await sleep(1500); t.style.transform='scale(.7)';
+    const ps=(await collect(1500)).map(o=>predict(o,false)).filter(Boolean);
     if(ps.length<8) continue;
     const mx=ps.reduce((a,p)=>a+p.x,0)/ps.length, my=ps.reduce((a,p)=>a+p.y,0)/ps.length;
     offs.push([X-mx,Y-my]);
     m.style.left=Math.max(10,Math.min(innerWidth-10,mx+model.rc.x))+'px'; m.style.top=Math.max(10,Math.min(innerHeight-10,my+model.rc.y))+'px'; m.style.display='block';
-    $('calP').textContent='Orange ring: where it thought you were looking'; await sleep(900);
+    $('calP').textContent='Orange ring: where it thought you were looking. Fixing that now.'; await sleep(2500);
     m.style.display='none'; $('calP').textContent='';
   }
   c.style.display='none';
