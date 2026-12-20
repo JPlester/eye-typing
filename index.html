@@ -10,11 +10,13 @@
 *{box-sizing:border-box;min-width:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-header{display:flex;gap:6px;align-items:center;padding:6px 8px;flex:none}
-header button{font:600 13px system-ui;background:var(--key2);color:var(--ink);border:0;border-radius:10px;padding:0 10px;height:36px}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;flex:none}
+header button{font:600 13px system-ui;background:var(--key2);color:var(--ink);border:0;border-radius:10px;padding:0 8px;height:40px;flex:1}
 header button.on{background:var(--acc);color:#06281b}
-#cam{width:48px;height:36px;object-fit:cover;border-radius:8px;transform:scaleX(-1);background:#000;flex:none}
-#stat{font-size:12px;opacity:.75;flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cam{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+#guide{width:52px;height:40px;border-radius:8px;background:#000;flex:none}
+#guide.big{position:fixed;z-index:35;left:10%;top:calc(env(safe-area-inset-top) + 60px);width:80%;height:auto;aspect-ratio:4/3;border:2px solid var(--acc)}
+#stat{font-size:12px;opacity:.75;flex:1 0 100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #out{flex:0 0 17%;margin:0 8px;padding:10px 12px;background:#08100e;border-radius:14px;font-size:22px;line-height:1.3;overflow:hidden;display:flex;align-items:flex-end;word-break:break-word}
 #out .cur{color:var(--acc);opacity:.8}
 #out .caret{display:inline-block;width:2px;height:1.1em;background:var(--acc);vertical-align:-3px;animation:b 1s steps(1) infinite}
@@ -27,7 +29,7 @@ header button.on{background:var(--acc);color:#06281b}
 .k.hot{outline:3px solid var(--acc);outline-offset:-3px}
 .k.flash{background:var(--acc)!important;color:#06281b}
 .k span{position:relative}
-#dot{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid var(--warn);background:rgba(255,138,101,.25);pointer-events:none;z-index:20;display:none}
+#dot{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid var(--warn);background:rgba(255,138,101,.25);pointer-events:none;z-index:36;display:none}
 #cal{position:fixed;inset:0;background:var(--bg);z-index:30;display:none}
 #cal .t{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--warn);transition:transform .5s}
 #cal .t::after{content:"";position:absolute;left:13px;top:13px;width:8px;height:8px;border-radius:50%;background:#000}
@@ -38,9 +40,17 @@ header button.on{background:var(--acc);color:#06281b}
 #start button{height:56px;border:0;border-radius:14px;font:700 18px system-ui;background:var(--acc);color:#06281b}
 #start button.b{background:var(--key2);color:var(--ink)}
 #start .err{color:var(--warn)}
-#panel{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 50px);z-index:25;background:#0a1411;border:1px solid var(--key2);border-radius:14px;padding:12px;display:none;font-size:14px}
-#panel label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
-#panel input[type=range]{flex:1}
+#panel{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 76px);z-index:25;background:rgba(10,20,17,.88);border:1px solid var(--key2);border-radius:14px;padding:12px;display:none;font-size:14px}
+#panel{max-height:calc(100dvh - 90px - env(safe-area-inset-top));overflow-y:auto;-webkit-overflow-scrolling:touch}
+#panel .d{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:10px 0}
+#panel .d b{font-variant-numeric:tabular-nums;color:var(--acc)}
+#panel .d input{grid-column:1/-1;width:100%;height:32px;accent-color:var(--acc)}
+#panel .row{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+#panel .row input{width:24px;height:24px}
+#panel .btns{display:flex;gap:8px;margin:10px 0}
+#panel .btns button{flex:1;height:44px;border:0;border-radius:10px;font:600 14px system-ui;background:var(--key2);color:var(--ink)}
+#panel .btns #bClose{background:var(--acc);color:#06281b}
+#panel .note{margin:6px 0;opacity:.7;font-size:13px}
 @media (prefers-reduced-motion:reduce){#cal .t{transition:none}#out .caret{animation:none}}
 </style>
 </head>
@@ -48,10 +58,12 @@ header button.on{background:var(--acc);color:#06281b}
 <div id="app">
   <header>
     <video id="cam" playsinline muted autoplay></video>
-    <button id="bCal">Calibrate</button>
+    <canvas id="guide" title="Tap to enlarge"></canvas>
+    <button id="bCal">Calib</button>
+    <button id="bCentre">Centre</button>
     <button id="bMode">Eyes</button>
     <button id="bPause">Pause</button>
-    <button id="bSet">Settings</button>
+    <button id="bSet">Dials</button>
     <div id="stat">not started</div>
   </header>
   <div id="out"></div>
@@ -60,11 +72,12 @@ header button.on{background:var(--acc);color:#06281b}
 <div id="dot"></div>
 <div id="cal"><div class="t" id="calT"></div><p id="calP">Look at the dot. Keep your head still.</p></div>
 <div id="panel">
-  <label>Dwell time <input id="rDwell" type="range" min="400" max="2000" step="100"><b id="vDwell"></b></label>
-  <label>Smoothing <input id="rSmooth" type="range" min="1" max="9" step="1"><b id="vSmooth"></b></label>
-  <label>Show gaze dot <input id="cDot" type="checkbox"></label>
-  <label>Clear text <button id="bClear" style="height:36px;border:0;border-radius:10px;padding:0 12px">Clear</button></label>
-  <p style="margin:8px 0 0;opacity:.7">Eyes mode uses where your irises point plus head angle. Head mode uses only head angle: point with your nose. Head mode is steadier on a phone.</p>
+  <p class="note">Typing is paused while this is open. Watch the orange dot as you move the dials.</p>
+  <div id="dials"></div>
+  <label class="row">Show gaze dot <input id="cDot" type="checkbox"></label>
+  <label class="row">Correct for the phone moving closer or further <input id="cDrift" type="checkbox"></label>
+  <div class="btns"><button id="bReset">Reset dials</button><button id="bClear">Clear text</button><button id="bClose">Done</button></div>
+  <p class="note">Jumpy: raise Steadiness. Dot lags: raise Quick moves. Dot will not reach the bottom: raise Up-down sensitivity or Shift up-down. Keys flicker between two: raise Key stickiness. Eyes mode uses where your irises point plus head angle. Head mode uses only head angle (point with your nose) and is steadier on a phone. Small box top left: dashed outline is where your face was at calibration, solid is now; tap it to enlarge. Centre fixes drift with one dot. Calib starts over.</p>
 </div>
 <div id="start">
   <h1>Eye typing test</h1>
@@ -164,18 +177,35 @@ keyEls.forEach(el=>el.addEventListener('pointerdown', e=>{ e.preventDefault(); p
 render();
 
 // ---------- settings ----------
-const S = Object.assign({dwell:1000, smooth:5, dot:true, mode:'eyes'}, (()=>{try{return JSON.parse(localStorage.getItem('et_set')||'{}')}catch(e){return{}}})());
-const saveS = () => { try{ localStorage.setItem('et_set', JSON.stringify(S)); }catch(e){} };
+const px = v => (v>0?'+':'')+v+'px', times = v => v.toFixed(2)+'x';
+const DIALS = [
+  {k:'dwell', label:'Hold time to select', min:400, max:2500, step:100, def:1000, fmt:v=>(v/1000).toFixed(1)+'s'},
+  {k:'steady', label:'Steadiness (less jumping)', min:1, max:20, step:1, def:12},
+  {k:'speed', label:'Quick moves follow faster', min:0, max:10, step:1, def:3},
+  {k:'gx', label:'Left-right sensitivity', min:0.2, max:2, step:0.05, def:0.8, fmt:times},
+  {k:'gy', label:'Up-down sensitivity', min:0.2, max:3, step:0.05, def:1.2, fmt:times},
+  {k:'ox', label:'Shift left-right', min:-200, max:200, step:5, def:0, fmt:px},
+  {k:'oy', label:'Shift up-down', min:-300, max:300, step:5, def:0, fmt:px},
+  {k:'stick', label:'Key stickiness', min:0, max:150, step:5, def:50, fmt:v=>v+'px'},
+  {k:'blink', label:'Ignore blinks (lower = ignore more)', min:0.4, max:1, step:0.05, def:0.7, fmt:v=>v>=1?'off':v.toFixed(2)},
+];
+const DEF = Object.fromEntries(DIALS.map(d=>[d.k,d.def]));
+const S = Object.assign({...DEF, dot:true, drift:true, mode:'eyes'}, (()=>{try{const o=JSON.parse(localStorage.getItem('et_set2')||'{}');return o}catch(e){return{}}})());
+const saveS = () => { try{ localStorage.setItem('et_set2', JSON.stringify(S)); }catch(e){} };
+$('dials').innerHTML = DIALS.map(d=>`<label class="d" for="r_${d.k}"><span>${d.label}</span><b id="v_${d.k}"></b><input id="r_${d.k}" type="range" min="${d.min}" max="${d.max}" step="${d.step}"></label>`).join('');
+DIALS.forEach(d=>{ $('r_'+d.k).oninput = e=>{ S[d.k]=+e.target.value; saveS(); syncS(); }; });
 function syncS(){
-  $('rDwell').value=S.dwell; $('vDwell').textContent=(S.dwell/1000).toFixed(1)+'s';
-  $('rSmooth').value=S.smooth; $('vSmooth').textContent=S.smooth;
-  $('cDot').checked=S.dot; $('bMode').textContent = S.mode==='eyes'?'Eyes':'Head';
+  DIALS.forEach(d=>{ $('r_'+d.k).value=S[d.k]; $('v_'+d.k).textContent=(d.fmt||String)(S[d.k]); });
+  $('cDot').checked=S.dot; $('cDrift').checked=S.drift; $('bMode').textContent = S.mode==='eyes'?'Eyes':'Head';
   $('dot').style.display = (S.dot && running) ? 'block':'none';
 }
-$('rDwell').oninput=e=>{S.dwell=+e.target.value;saveS();syncS();};
-$('rSmooth').oninput=e=>{S.smooth=+e.target.value;saveS();syncS();};
 $('cDot').onchange=e=>{S.dot=e.target.checked;saveS();syncS();};
-$('bSet').onclick=()=>{const p=$('panel');const on=p.style.display!=='block';p.style.display=on?'block':'none';$('bSet').classList.toggle('on',on);};
+$('cDrift').onchange=e=>{S.drift=e.target.checked;saveS();syncS();};
+let panelOpen=false;
+const setPanel = on => { panelOpen=on; $('panel').style.display=on?'block':'none'; $('bSet').classList.toggle('on',on); };
+$('bSet').onclick=()=>setPanel(!panelOpen);
+$('bClose').onclick=()=>setPanel(false);
+$('bReset').onclick=()=>{ Object.assign(S,DEF,{drift:true}); saveS(); syncS(); };
 $('bClear').onclick=()=>{text='';seq=[];render();};
 let paused=false;
 $('bPause').onclick=()=>{paused=!paused;$('bPause').classList.toggle('on',paused);$('bPause').textContent=paused?'Paused':'Pause';};
@@ -183,28 +213,37 @@ $('bMode').onclick=()=>{S.mode=S.mode==='eyes'?'head':'eyes';saveS();syncS();mod
 
 // ---------- face tracking ----------
 let landmarker=null, video=$('cam'), running=false, lastT=-1, feat=null, fps=0, frames=0, fpsT=performance.now();
-const BS = ['eyeLookInLeft','eyeLookOutLeft','eyeLookUpLeft','eyeLookDownLeft','eyeLookInRight','eyeLookOutRight','eyeLookUpRight','eyeLookDownRight'];
+// One frame gives: angle-like numbers (eyes, lids, head turn) and where the eyes sit in the camera picture.
+// pos.d is the distance between the outer eye corners as a share of picture width: bigger = phone closer.
 function features(res){
   const lm = res.faceLandmarks?.[0]; if (!lm) return null;
   const b = {}; (res.faceBlendshapes?.[0]?.categories||[]).forEach(c=>b[c.categoryName]=c.score);
   const m = res.facialTransformationMatrixes?.[0]?.data;
-  // head direction from the rotation part (column-major 4x4)
   const yaw = m ? Math.atan2(m[8], m[10]) : 0;
   const pitch = m ? Math.asin(Math.max(-1,Math.min(1,-m[9]))) : 0;
-  // iris position inside each eye, as a fraction of eye width
   const ir = (o,i,c,up,lo)=>{
     const ex=lm[i].x-lm[o].x, ey=lm[i].y-lm[o].y, L=Math.hypot(ex,ey)||1e-6;
     const px=lm[c].x-lm[o].x, py=lm[c].y-lm[o].y;
-    const h=(px*ex+py*ey)/(L*L);
-    const v=((lm[c].y-(lm[up].y+lm[lo].y)/2))/L;
-    return [h,v];
+    return [(px*ex+py*ey)/(L*L), (lm[c].y-(lm[up].y+lm[lo].y)/2)/L];
   };
   const [lh,lv]=ir(33,133,468,159,145), [rh,rv]=ir(362,263,473,386,374);
   const eyeH = ((b.eyeLookOutLeft||0)-(b.eyeLookInLeft||0)+(b.eyeLookInRight||0)-(b.eyeLookOutRight||0))/2;
   const eyeV = ((b.eyeLookUpLeft||0)+(b.eyeLookUpRight||0)-(b.eyeLookDownLeft||0)-(b.eyeLookDownRight||0))/2;
-  const nose = lm[1];
-  if (S.mode==='head') return [yaw, pitch, nose.x, nose.y];
-  return [eyeH, eyeV, (lh+rh)/2, (lv+rv)/2, yaw, pitch, nose.x, nose.y];
+  // lids drop when you look down, so lid closure helps find the bottom of the screen;
+  // a full blink goes past the blink dial and that frame is skipped
+  const lid = ((b.eyeBlinkLeft||0)+(b.eyeBlinkRight||0))/2;
+  const vw = video.videoWidth||640, vh = video.videoHeight||480;
+  const pos = {cx:(lm[33].x+lm[263].x)/2, cy:(lm[33].y+lm[263].y)/2,
+               d:Math.hypot((lm[263].x-lm[33].x)*vw, (lm[263].y-lm[33].y)*vh)/vw};
+  if (S.mode==='head') return {a:[yaw, pitch], pos};
+  if (S.blink < 1 && lid > S.blink) return 'blink';
+  return {a:[eyeH, eyeV, (lh+rh)/2, (lv+rv)/2, lid, yaw, pitch], pos};
+}
+// Geometry: where you look on the screen = eye position + distance x angle. Distance goes as 1/d,
+// so every term is divided by d. Calibrate at one distance and it still holds closer or further away.
+function vec(o){
+  const d = S.drift || !model?.ref ? o.pos.d : model.ref.d;
+  return [...o.a.map(v=>v/d), (o.pos.cx-0.5)/d, (o.pos.cy-0.5)/d];
 }
 
 async function initTracker(){
@@ -227,14 +266,16 @@ function loop(){
     feat = features(res);
     frames++;
     const now=performance.now(); if(now-fpsT>1000){fps=Math.round(frames*1000/(now-fpsT));frames=0;fpsT=now;}
-    onFrame();
+    onFrame(now);
   }
   requestAnimationFrame(loop);
 }
 
 // ---------- calibration: ridge regression from features to screen x,y ----------
 let model=null, calib=null;
-function loadModel(){ try{ return JSON.parse(localStorage.getItem('et_model_'+S.mode)||'null'); }catch(e){ return null; } }
+const MKEY = () => 'et_model3_'+S.mode;
+function loadModel(){ try{ return JSON.parse(localStorage.getItem(MKEY())||'null'); }catch(e){ return null; } }
+function saveModel(){ try{ localStorage.setItem(MKEY(), JSON.stringify(model)); }catch(e){} }
 function solve(A,b){ // gaussian elimination
   const n=b.length; A=A.map((r,i)=>[...r,b[i]]);
   for(let c=0;c<n;c++){
@@ -254,20 +295,27 @@ function fit(samples){
   const n=d+1, lam=0.5;
   const XtX=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>X.reduce((a,r)=>a+r[i]*r[j],0)+(i===j&&i>0?lam:0)));
   const w=['x','y'].map(ax=>solve(XtX, Array.from({length:n},(_,i)=>X.reduce((a,r,k)=>a+r[i]*samples[k][ax],0))));
-  return {mu,sd,w,W:innerWidth,H:innerHeight};
+  return {mu,sd,w,W:innerWidth,H:innerHeight,rc:{x:0,y:0}};
 }
-function predict(f){
-  if(!model||!f) return null;
+function predictRaw(f){
   const x=[1,...f.map((v,i)=>(v-model.mu[i])/model.sd[i])];
   const sx=innerWidth/model.W, sy=innerHeight/model.H;
   return {x:x.reduce((a,v,i)=>a+v*model.w[0][i],0)*sx, y:x.reduce((a,v,i)=>a+v*model.w[1][i],0)*sy};
 }
+// raw guess, then the dials: sensitivity around the screen centre, shift, then the Centre correction
+function predict(o, withRc=true){
+  if(!model||!o||o==='blink'||model.mu.length!==vec(o).length) return null;
+  const p=predictRaw(vec(o)), W2=innerWidth/2, H2=innerHeight/2;
+  return {x:W2+(p.x-W2)*S.gx+S.ox+(withRc?model.rc.x:0), y:H2+(p.y-H2)*S.gy+S.oy+(withRc?model.rc.y:0)};
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function collect(ms){ calib=[]; await sleep(ms); const c=calib; calib=null; return c; }
 async function calibrate(){
   if(!running) return;
-  const c=$('cal'), t=$('calT'); c.style.display='block'; $('panel').style.display='none';
-  $('calP').textContent='Look at each dot until it moves. Keep your head and the phone still.';
-  await sleep(1500); $('calP').textContent='';
+  const old=model; model=null;
+  const c=$('cal'), t=$('calT'); c.style.display='block'; setPanel(false);
+  $('calP').textContent='Hold the phone how you will use it. Look at each dot until it moves.';
+  await sleep(1800); $('calP').textContent='';
   const pts=[]; const xs=[.08,.5,.92], ys=[.08,.3,.55,.78,.94];
   ys.forEach((y,j)=>(j%2?[...xs].reverse():xs).forEach(x=>pts.push([x,y])));
   const samples=[];
@@ -275,45 +323,101 @@ async function calibrate(){
     const X=px*innerWidth, Y=py*innerHeight;
     t.style.left=X+'px'; t.style.top=Y+'px'; t.style.transform='scale(1.6)';
     await sleep(650); t.style.transform='scale(.7)';
-    calib=[]; await sleep(800);
-    calib.forEach(f=>samples.push({f,x:X,y:Y})); calib=null;
+    (await collect(800)).forEach(o=>samples.push({o,f:vec(o),x:X,y:Y}));
   }
   c.style.display='none';
-  if(samples.length<30){ $('stat').textContent='calibration failed: face not seen, try more light'; return; }
-  model=fit(samples);
-  try{ localStorage.setItem('et_model_'+S.mode, JSON.stringify(model)); }catch(e){}
-  const err=samples.reduce((a,s)=>{const p=predict(s.f);return a+Math.hypot(p.x-s.x,p.y-s.y);},0)/samples.length;
+  if(samples.length<30){ model=old; $('stat').textContent='calibration failed: face not seen, try more light'; return; }
+  model=fit(samples); fx.reset(); fy.reset();
+  // remember where the face was: middle of the eyes in the picture and how far apart they looked
+  const n=samples.length;
+  model.ref={cx:samples.reduce((a,s)=>a+s.o.pos.cx,0)/n, cy:samples.reduce((a,s)=>a+s.o.pos.cy,0)/n, d:samples.reduce((a,s)=>a+s.o.pos.d,0)/n};
+  saveModel();
+  const err=samples.reduce((a,s)=>{const p=predictRaw(s.f);return a+Math.hypot(p.x-s.x,p.y-s.y);},0)/n;
   calErr=Math.round(err);
+}
+// one dot in the middle: shifts everything so where you look now lands where it should
+async function recentre(){
+  if(!running||!model) return calibrate();
+  const c=$('cal'), t=$('calT'); c.style.display='block'; setPanel(false);
+  t.style.left=innerWidth/2+'px'; t.style.top=innerHeight/2+'px'; t.style.transform='scale(1.6)';
+  $('calP').textContent=''; await sleep(600); t.style.transform='scale(.7)';
+  const ps=(await collect(1000)).map(o=>predict(o,false)).filter(Boolean);
+  c.style.display='none';
+  if(ps.length<8) return;
+  model.rc={x:innerWidth/2-ps.reduce((a,p)=>a+p.x,0)/ps.length, y:innerHeight/2-ps.reduce((a,p)=>a+p.y,0)/ps.length};
+  saveModel(); fx.reset(); fy.reset();
 }
 let calErr=null;
 $('bCal').onclick=()=>calibrate();
+$('bCentre').onclick=()=>recentre();
+
+// ---------- position guide: dashed = where your face was at calibration, solid = now ----------
+const gc=$('guide'), g=gc.getContext('2d');
+let guideBig=false, drift=null;
+gc.onclick=()=>{ guideBig=!guideBig; gc.classList.toggle('big',guideBig); };
+function drawGuide(){
+  const W=gc.width=gc.clientWidth*devicePixelRatio, H=gc.height=gc.clientHeight*devicePixelRatio;
+  g.save(); g.translate(W,0); g.scale(-1,1);
+  if(video.videoWidth){ const r=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*r, vh=video.videoHeight*r;
+    g.globalAlpha=.55; g.drawImage(video,(W-vw)/2,(H-vh)/2,vw,vh); g.globalAlpha=1;
+    const ell=(p,col,dash)=>{ g.setLineDash(dash); g.strokeStyle=col; g.lineWidth=Math.max(2,W/40);
+      const rx=p.d*vw*0.9, ry=rx*1.35; g.beginPath(); g.ellipse((W-vw)/2+p.cx*vw,(H-vh)/2+p.cy*vh+ry*0.35,rx,ry,0,0,7); g.stroke(); };
+    if(model?.ref) ell(model.ref,'#ffffff',[W/30,W/40]);
+    if(feat&&feat.pos) ell(feat.pos, drift&&!drift.ok?'#ff8a65':'#7cf0b8',[]);
+  }
+  g.restore();
+}
+function checkDrift(){
+  if(!model?.ref||!feat?.pos){ drift=null; return ''; }
+  const r=feat.pos.d/model.ref.d, dx=feat.pos.cx-model.ref.cx, dy=feat.pos.cy-model.ref.cy;
+  drift={ok:Math.abs(r-1)<0.12&&Math.abs(dx)<0.07&&Math.abs(dy)<0.07};
+  if(r>1.12) return 'phone too close';
+  if(r<0.88) return 'phone too far';
+  if(!drift.ok) return 'line up with the dashed outline';
+  return 'position ok';
+}
+
+// ---------- smoothing: a one-euro filter, steady when still, quick on a real move ----------
+function OneEuro(){ let x=null, dx=0, t=0;
+  return { reset(){ x=null; dx=0; },
+    f(v,now){ if(x==null){ x=v; t=now; return v; }
+      const dt=Math.max(0.001,(now-t)/1000); t=now;
+      const al=c=>1/(1+1/(2*Math.PI*c*dt));
+      dx+=al(1)*((v-x)/dt-dx);
+      x+=al(4/S.steady + S.speed*0.0015*Math.abs(dx))*(v-x); return x; } }; }
+const fx=OneEuro(), fy=OneEuro();
 
 // ---------- gaze to keys with dwell ----------
-let gx=null, gy=null, hotEl=null, hotSince=0, lastFace=0;
-function onFrame(){
+let hotEl=null, hotSince=0;
+function onFrame(now){
+  drawGuide();
+  if(feat==='blink') return; // hold everything through a blink
   if(calib && feat) calib.push(feat);
-  const now=performance.now();
-  if(feat) lastFace=now;
-  $('stat').textContent = `${fps} fps | ${feat?'face ok':'no face'}${calErr!=null?' | calib error '+calErr+'px':''}${model?'':' | not calibrated'}`;
+  const where=checkDrift();
+  $('stat').textContent = `${fps} fps | ${feat?'face ok':'no face'}${where?' | '+where:''}${calErr!=null?' | calib '+calErr+'px':''}${model?'':' | not calibrated'}`;
   const p = predict(feat);
   if(!p || calib){ setHot(null); return; }
-  const a = 1/(S.smooth*1.2+1);
-  gx = gx==null?p.x:gx+a*(p.x-gx); gy = gy==null?p.y:gy+a*(p.y-gy);
+  const gx=fx.f(p.x,now), gy=fy.f(p.y,now);
   const cx=Math.max(0,Math.min(innerWidth,gx)), cy=Math.max(0,Math.min(innerHeight,gy));
   const dot=$('dot'); dot.style.left=cx+'px'; dot.style.top=cy+'px';
-  if(paused){ setHot(null); return; }
-  // nearest key wins: phone gaze is coarse, so snap to a key
+  if(paused||panelOpen||guideBig){ setHot(null); return; }
+  // stay on the current key until the dot is clearly outside it (Key stickiness)
+  if(hotEl){ const r=hotEl.getBoundingClientRect(), s=S.stick;
+    if(cx>r.left-s&&cx<r.right+s&&cy>r.top-s&&cy<r.bottom+s) return dwell(now); }
+  // otherwise nearest key wins: phone gaze is coarse, so snap to a key
   let best=null, bd=1e9;
   for(const el of keyEls){ const r=el.getBoundingClientRect();
     const dx=Math.max(r.left-cx,0,cx-r.right), dy=Math.max(r.top-cy,0,cy-r.bottom), d=dx*dx+dy*dy;
     if(d<bd){bd=d;best=el;} }
   if(bd>90*90) best=null;
   if(best!==hotEl){ setHot(best); hotSince=now; }
-  if(hotEl){
-    const k=(now-hotSince)/S.dwell;
-    hotEl.querySelector('.fill').style.height=Math.min(100,k*100)+'%';
-    if(k>=1){ press(hotEl.dataset.k); hotSince=now+250; }
-  }
+  dwell(now);
+}
+function dwell(now){
+  if(!hotEl) return;
+  const k=(now-hotSince)/S.dwell;
+  hotEl.querySelector('.fill').style.height=Math.max(0,Math.min(100,k*100))+'%';
+  if(k>=1){ press(hotEl.dataset.k); hotSince=now+250; }
 }
 function setHot(el){
   if(hotEl){ hotEl.classList.remove('hot'); hotEl.querySelector('.fill').style.height='0'; }
