@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Eye typing test</title>
+<style>
+:root{--bg:#0f1a17;--ink:#f2f7f4;--key:#1d2b27;--key2:#25362f;--acc:#7cf0b8;--warn:#ff8a65;--sug:#16302a}
+*{box-sizing:border-box;min-width:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;gap:6px;align-items:center;padding:6px 8px;flex:none}
+header button{font:600 13px system-ui;background:var(--key2);color:var(--ink);border:0;border-radius:10px;padding:0 10px;height:36px}
+header button.on{background:var(--acc);color:#06281b}
+#cam{width:48px;height:36px;object-fit:cover;border-radius:8px;transform:scaleX(-1);background:#000;flex:none}
+#stat{font-size:12px;opacity:.75;flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#out{flex:0 0 17%;margin:0 8px;padding:10px 12px;background:#08100e;border-radius:14px;font-size:22px;line-height:1.3;overflow:hidden;display:flex;align-items:flex-end;word-break:break-word}
+#out .cur{color:var(--acc);opacity:.8}
+#out .caret{display:inline-block;width:2px;height:1.1em;background:var(--acc);vertical-align:-3px;animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+#grid{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:8px;padding:8px}
+.k{position:relative;border-radius:16px;background:var(--key);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:24px;letter-spacing:.04em;overflow:hidden;text-align:center;padding:4px}
+.k.s{background:var(--sug);font-size:20px;letter-spacing:0;font-weight:600}
+.k.f{background:var(--key2);font-size:17px}
+.k .fill{position:absolute;left:0;bottom:0;width:100%;height:0;background:var(--acc);opacity:.35;pointer-events:none}
+.k.hot{outline:3px solid var(--acc);outline-offset:-3px}
+.k.flash{background:var(--acc)!important;color:#06281b}
+.k span{position:relative}
+#dot{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid var(--warn);background:rgba(255,138,101,.25);pointer-events:none;z-index:20;display:none}
+#cal{position:fixed;inset:0;background:var(--bg);z-index:30;display:none}
+#cal .t{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--warn);transition:transform .5s}
+#cal .t::after{content:"";position:absolute;left:13px;top:13px;width:8px;height:8px;border-radius:50%;background:#000}
+#cal p{position:absolute;left:0;right:0;top:42%;text-align:center;opacity:.8;padding:0 30px}
+#start{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:28px;gap:14px}
+#start h1{font-size:34px;line-height:1.05;margin:0}
+#start p{margin:0;opacity:.85;max-width:34em}
+#start button{height:56px;border:0;border-radius:14px;font:700 18px system-ui;background:var(--acc);color:#06281b}
+#start button.b{background:var(--key2);color:var(--ink)}
+#start .err{color:var(--warn)}
+#panel{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 50px);z-index:25;background:#0a1411;border:1px solid var(--key2);border-radius:14px;padding:12px;display:none;font-size:14px}
+#panel label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+#panel input[type=range]{flex:1}
+@media (prefers-reduced-motion:reduce){#cal .t{transition:none}#out .caret{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <video id="cam" playsinline muted autoplay></video>
+    <button id="bCal">Calibrate</button>
+    <button id="bMode">Eyes</button>
+    <button id="bPause">Pause</button>
+    <button id="bSet">Settings</button>
+    <div id="stat">not started</div>
+  </header>
+  <div id="out"></div>
+  <div id="grid"></div>
+</div>
+<div id="dot"></div>
+<div id="cal"><div class="t" id="calT"></div><p id="calP">Look at the dot. Keep your head still.</p></div>
+<div id="panel">
+  <label>Dwell time <input id="rDwell" type="range" min="400" max="2000" step="100"><b id="vDwell"></b></label>
+  <label>Smoothing <input id="rSmooth" type="range" min="1" max="9" step="1"><b id="vSmooth"></b></label>
+  <label>Show gaze dot <input id="cDot" type="checkbox"></label>
+  <label>Clear text <button id="bClear" style="height:36px;border:0;border-radius:10px;padding:0 12px">Clear</button></label>
+  <p style="margin:8px 0 0;opacity:.7">Eyes mode uses where your irises point plus head angle. Head mode uses only head angle: point with your nose. Head mode is steadier on a phone.</p>
+</div>
+<div id="start">
+  <h1>Eye typing test</h1>
+  <p>Hold the phone upright at arm's length, face lit from the front, about level with your eyes. Prop it up if you can: the phone moving spoils the calibration.</p>
+  <p>Six letter keys, like old phone texting. Look at the keys that hold each letter of your word, then look at the word you want in the top row. Hold your gaze on a key until it fills.</p>
+  <button id="bGo">Start camera and calibrate</button>
+  <button id="bTouch" class="b">Try the predictive text by touch only</button>
+  <p id="sErr" class="err"></p>
+</div>
+
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+
+// ---------- word list (most common first) ----------
+const WORDS = (`i you the a to and it is yes no that of in what my me we for this not be have do can on with are was but just so like get your if all go know want he she they at it's i'm don't can't help please thank thanks good ok okay right now here there how why when where who one about out up time some think need more would will see could look come make love sorry really then them well back too very much going home day today tomorrow tonight morning night water drink eat food tired pain hurt cold hot toilet bed sleep feel feeling better worse fine happy sad hungry thirsty again also over did had has him her his our us there's that's what's let's after before still maybe never always something nothing anything everything people work said say tell talk call phone text read write type word words eye eyes test testing try trying hello hi bye goodbye nice great sure yeah yep nope wait stop start done finish move turn open close light music tv watch play listen hear speak voice name friend family wife husband mum mom dad son daughter baby kids boy girl man woman car drive walk sit stand chair room house door window outside inside left down off away round little big small long short old new first last next other another same different many few lot lots every each own only even because than into through from by as or an way thing things two three four five ten minute minutes hour hours week year years late early soon later ever already almost enough quite yet while until since without against between under about around again please need needs wanted went got made took gave came saw knew thought felt kept left told asked used found called tried seemed turned let put mean meant keep give take find use ask seem show leave hold bring begin run pay meet set learn change lead understand follow stop create spend grow offer remember consider appear buy wait serve die send expect build stay fall cut reach kill remain suggest raise pass sell require report decide pull break money job school book question answer problem fact idea story point place world country city part case number group company system program government life hand head face body mind heart side kind end level office health game business issue night area market service war party price fun free full hard easy best better bad worse worst real true false high low young old early able possible sure clear whole important different public private open late strong special certain early main local social national human major difficult available likely full late ready please later coffee tea milk sugar bread breakfast lunch dinner tablet pill medicine doctor nurse hospital appointment glasses blanket pillow shower bath wash teeth clothes shoes coat warm cool fan heating noise quiet loud yesterday monday tuesday wednesday thursday friday saturday sunday weekend birthday christmas dog cat garden shop shops paper letter email message photo picture film show news weather rain sun snow wind football golf team match score win lost won lose`).split(/\s+/).filter((w,i,a)=>w&&a.indexOf(w)===i);
+const RANK = {}; WORDS.forEach((w,i)=>RANK[w]=i);
+const GROUPS = ['abcd','efgh','ijkl','mnop','qrstu','vwxyz'];
+const gOf = {}; GROUPS.forEach((g,i)=>[...g].forEach(c=>gOf[c]=i));
+
+let learned = {};
+try { learned = JSON.parse(localStorage.getItem('et_learned')||'{}'); } catch(e){}
+const saveLearned = () => { try { localStorage.setItem('et_learned', JSON.stringify(learned)); } catch(e){} };
+
+function letters(w){ return w.toLowerCase().replace(/[^a-z]/g,''); }
+function matches(w, seq){
+  const l = letters(w);
+  if (l.length < seq.length) return false;
+  for (let i=0;i<seq.length;i++) if (gOf[l[i]] !== seq[i]) return false;
+  return true;
+}
+function suggest(seq, prev){
+  const pool = new Set([...Object.keys(learned), ...WORDS]);
+  const scored = [];
+  for (const w of pool){
+    const rank = RANK[w] ?? -1;
+    if (!matches(w, seq)) continue;
+    const L = letters(w).length;
+    let s = 1/((rank<0?WORDS.length:rank)+12);
+    if (seq.length && L === seq.length) s *= 4;
+    else if (seq.length) s *= 1/(1+(L-seq.length));
+    s += (learned[w]||0)*0.02;
+    scored.push([s,w]);
+  }
+  scored.sort((a,b)=>b[0]-a[0]);
+  let out = scored.slice(0,3).map(x=>x[1]);
+  if (!seq.length && !prev) out = ['yes','no','i'];
+  // fallback: spell the first letters of each group so an unknown word can still start
+  if (out.length < 3 && seq.length) out.push(seq.map(i=>GROUPS[i][0]).join('') + '?');
+  while (out.length < 3) out.push('');
+  return out;
+}
+
+// ---------- typing state ----------
+let text = '', seq = [], sugs = [];
+const KEYS = [
+  {id:'w0',cls:'s'},{id:'w1',cls:'s'},{id:'w2',cls:'s'},
+  ...GROUPS.map((g,i)=>({id:'g'+i,label:g.toUpperCase()})),
+  {id:'del',label:'Delete',cls:'f'},{id:'sp',label:'Space',cls:'f'},{id:'say',label:'Speak',cls:'f'}
+];
+$('grid').innerHTML = KEYS.map(k=>`<div class="k ${k.cls||''}" id="k_${k.id}" data-k="${k.id}"><div class="fill"></div><span>${k.label||''}</span></div>`).join('');
+const keyEls = KEYS.map(k=>$('k_'+k.id));
+
+function render(){
+  const prev = text.trim().split(/\s+/).pop();
+  sugs = suggest(seq, prev);
+  sugs.forEach((w,i)=>{ $('k_w'+i).querySelector('span').textContent = w; });
+  const cur = seq.length ? (sugs[0] && !sugs[0].endsWith('?') ? sugs[0].slice(0,seq.length) : seq.map(i=>GROUPS[i][0]).join('')) : '';
+  const out = $('out'); out.textContent = '';
+  out.append(document.createTextNode(text));
+  const c = document.createElement('span'); c.className='cur'; c.textContent = cur; out.append(c);
+  const k = document.createElement('span'); k.className='caret'; out.append(k);
+}
+function commit(w){
+  if (!w || w.endsWith('?')) return;
+  if (w === 'i') w = 'I';
+  text += w + ' ';
+  learned[w.toLowerCase()] = (learned[w.toLowerCase()]||0) + 1; saveLearned();
+  seq = [];
+}
+function press(id){
+  if (id[0]==='g') seq.push(+id[1]);
+  else if (id[0]==='w') commit(sugs[+id[1]]);
+  else if (id==='sp'){ if (seq.length) commit(sugs[0]); else text += ' '; }
+  else if (id==='del'){
+    if (seq.length) seq.pop();
+    else text = text.replace(/\S+\s*$|\s$/, '');
+  }
+  else if (id==='say') speak(text);
+  const el = $('k_'+id); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'), 220);
+  render();
+}
+function speak(t){
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t||'nothing typed yet'); u.lang='en-GB'; speechSynthesis.speak(u); } catch(e){}
+}
+keyEls.forEach(el=>el.addEventListener('pointerdown', e=>{ e.preventDefault(); press(el.dataset.k); }));
+render();
+
+// ---------- settings ----------
+const S = Object.assign({dwell:1000, smooth:5, dot:true, mode:'eyes'}, (()=>{try{return JSON.parse(localStorage.getItem('et_set')||'{}')}catch(e){return{}}})());
+const saveS = () => { try{ localStorage.setItem('et_set', JSON.stringify(S)); }catch(e){} };
+function syncS(){
+  $('rDwell').value=S.dwell; $('vDwell').textContent=(S.dwell/1000).toFixed(1)+'s';
+  $('rSmooth').value=S.smooth; $('vSmooth').textContent=S.smooth;
+  $('cDot').checked=S.dot; $('bMode').textContent = S.mode==='eyes'?'Eyes':'Head';
+  $('dot').style.display = (S.dot && running) ? 'block':'none';
+}
+$('rDwell').oninput=e=>{S.dwell=+e.target.value;saveS();syncS();};
+$('rSmooth').oninput=e=>{S.smooth=+e.target.value;saveS();syncS();};
+$('cDot').onchange=e=>{S.dot=e.target.checked;saveS();syncS();};
+$('bSet').onclick=()=>{const p=$('panel');const on=p.style.display!=='block';p.style.display=on?'block':'none';$('bSet').classList.toggle('on',on);};
+$('bClear').onclick=()=>{text='';seq=[];render();};
+let paused=false;
+$('bPause').onclick=()=>{paused=!paused;$('bPause').classList.toggle('on',paused);$('bPause').textContent=paused?'Paused':'Pause';};
+$('bMode').onclick=()=>{S.mode=S.mode==='eyes'?'head':'eyes';saveS();syncS();model=loadModel();if(running&&!model)calibrate();};
+
+// ---------- face tracking ----------
+let landmarker=null, video=$('cam'), running=false, lastT=-1, feat=null, fps=0, frames=0, fpsT=performance.now();
+const BS = ['eyeLookInLeft','eyeLookOutLeft','eyeLookUpLeft','eyeLookDownLeft','eyeLookInRight','eyeLookOutRight','eyeLookUpRight','eyeLookDownRight'];
+function features(res){
+  const lm = res.faceLandmarks?.[0]; if (!lm) return null;
+  const b = {}; (res.faceBlendshapes?.[0]?.categories||[]).forEach(c=>b[c.categoryName]=c.score);
+  const m = res.facialTransformationMatrixes?.[0]?.data;
+  // head direction from the rotation part (column-major 4x4)
+  const yaw = m ? Math.atan2(m[8], m[10]) : 0;
+  const pitch = m ? Math.asin(Math.max(-1,Math.min(1,-m[9]))) : 0;
+  // iris position inside each eye, as a fraction of eye width
+  const ir = (o,i,c,up,lo)=>{
+    const ex=lm[i].x-lm[o].x, ey=lm[i].y-lm[o].y, L=Math.hypot(ex,ey)||1e-6;
+    const px=lm[c].x-lm[o].x, py=lm[c].y-lm[o].y;
+    const h=(px*ex+py*ey)/(L*L);
+    const v=((lm[c].y-(lm[up].y+lm[lo].y)/2))/L;
+    return [h,v];
+  };
+  const [lh,lv]=ir(33,133,468,159,145), [rh,rv]=ir(362,263,473,386,374);
+  const eyeH = ((b.eyeLookOutLeft||0)-(b.eyeLookInLeft||0)+(b.eyeLookInRight||0)-(b.eyeLookOutRight||0))/2;
+  const eyeV = ((b.eyeLookUpLeft||0)+(b.eyeLookUpRight||0)-(b.eyeLookDownLeft||0)-(b.eyeLookDownRight||0))/2;
+  const nose = lm[1];
+  if (S.mode==='head') return [yaw, pitch, nose.x, nose.y];
+  return [eyeH, eyeV, (lh+rh)/2, (lv+rv)/2, yaw, pitch, nose.x, nose.y];
+}
+
+async function initTracker(){
+  $('stat').textContent='loading face model...';
+  const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const files = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const opts = d => ({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:d},
+    runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true});
+  try { landmarker = await V.FaceLandmarker.createFromOptions(files, opts('GPU')); }
+  catch(e){ landmarker = await V.FaceLandmarker.createFromOptions(files, opts('CPU')); }
+}
+async function startCam(){
+  const st = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  video.srcObject = st; await video.play();
+}
+function loop(){
+  if (video.readyState>=2 && video.currentTime!==lastT){
+    lastT = video.currentTime;
+    const res = landmarker.detectForVideo(video, performance.now());
+    feat = features(res);
+    frames++;
+    const now=performance.now(); if(now-fpsT>1000){fps=Math.round(frames*1000/(now-fpsT));frames=0;fpsT=now;}
+    onFrame();
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------- calibration: ridge regression from features to screen x,y ----------
+let model=null, calib=null;
+function loadModel(){ try{ return JSON.parse(localStorage.getItem('et_model_'+S.mode)||'null'); }catch(e){ return null; } }
+function solve(A,b){ // gaussian elimination
+  const n=b.length; A=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){
+    let p=c; for(let r=c+1;r<n;r++) if(Math.abs(A[r][c])>Math.abs(A[p][c])) p=r;
+    [A[c],A[p]]=[A[p],A[c]];
+    const d=A[c][c]||1e-9;
+    for(let r=0;r<n;r++){ if(r===c) continue; const f=A[r][c]/d; for(let k=c;k<=n;k++) A[r][k]-=f*A[c][k]; }
+  }
+  return A.map((r,i)=>r[n]/(r[i]||1e-9));
+}
+function fit(samples){
+  const d=samples[0].f.length, mu=Array(d).fill(0), sd=Array(d).fill(0);
+  samples.forEach(s=>s.f.forEach((v,i)=>mu[i]+=v/samples.length));
+  samples.forEach(s=>s.f.forEach((v,i)=>sd[i]+=(v-mu[i])**2/samples.length));
+  for(let i=0;i<d;i++) sd[i]=Math.sqrt(sd[i])||1;
+  const X=samples.map(s=>[1,...s.f.map((v,i)=>(v-mu[i])/sd[i])]);
+  const n=d+1, lam=0.5;
+  const XtX=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>X.reduce((a,r)=>a+r[i]*r[j],0)+(i===j&&i>0?lam:0)));
+  const w=['x','y'].map(ax=>solve(XtX, Array.from({length:n},(_,i)=>X.reduce((a,r,k)=>a+r[i]*samples[k][ax],0))));
+  return {mu,sd,w,W:innerWidth,H:innerHeight};
+}
+function predict(f){
+  if(!model||!f) return null;
+  const x=[1,...f.map((v,i)=>(v-model.mu[i])/model.sd[i])];
+  const sx=innerWidth/model.W, sy=innerHeight/model.H;
+  return {x:x.reduce((a,v,i)=>a+v*model.w[0][i],0)*sx, y:x.reduce((a,v,i)=>a+v*model.w[1][i],0)*sy};
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function calibrate(){
+  if(!running) return;
+  const c=$('cal'), t=$('calT'); c.style.display='block'; $('panel').style.display='none';
+  $('calP').textContent='Look at each dot until it moves. Keep your head and the phone still.';
+  await sleep(1500); $('calP').textContent='';
+  const pts=[]; const xs=[.08,.5,.92], ys=[.08,.3,.55,.78,.94];
+  ys.forEach((y,j)=>(j%2?[...xs].reverse():xs).forEach(x=>pts.push([x,y])));
+  const samples=[];
+  for(const [px,py] of pts){
+    const X=px*innerWidth, Y=py*innerHeight;
+    t.style.left=X+'px'; t.style.top=Y+'px'; t.style.transform='scale(1.6)';
+    await sleep(650); t.style.transform='scale(.7)';
+    calib=[]; await sleep(800);
+    calib.forEach(f=>samples.push({f,x:X,y:Y})); calib=null;
+  }
+  c.style.display='none';
+  if(samples.length<30){ $('stat').textContent='calibration failed: face not seen, try more light'; return; }
+  model=fit(samples);
+  try{ localStorage.setItem('et_model_'+S.mode, JSON.stringify(model)); }catch(e){}
+  const err=samples.reduce((a,s)=>{const p=predict(s.f);return a+Math.hypot(p.x-s.x,p.y-s.y);},0)/samples.length;
+  calErr=Math.round(err);
+}
+let calErr=null;
+$('bCal').onclick=()=>calibrate();
+
+// ---------- gaze to keys with dwell ----------
+let gx=null, gy=null, hotEl=null, hotSince=0, lastFace=0;
+function onFrame(){
+  if(calib && feat) calib.push(feat);
+  const now=performance.now();
+  if(feat) lastFace=now;
+  $('stat').textContent = `${fps} fps | ${feat?'face ok':'no face'}${calErr!=null?' | calib error '+calErr+'px':''}${model?'':' | not calibrated'}`;
+  const p = predict(feat);
+  if(!p || calib){ setHot(null); return; }
+  const a = 1/(S.smooth*1.2+1);
+  gx = gx==null?p.x:gx+a*(p.x-gx); gy = gy==null?p.y:gy+a*(p.y-gy);
+  const cx=Math.max(0,Math.min(innerWidth,gx)), cy=Math.max(0,Math.min(innerHeight,gy));
+  const dot=$('dot'); dot.style.left=cx+'px'; dot.style.top=cy+'px';
+  if(paused){ setHot(null); return; }
+  // nearest key wins: phone gaze is coarse, so snap to a key
+  let best=null, bd=1e9;
+  for(const el of keyEls){ const r=el.getBoundingClientRect();
+    const dx=Math.max(r.left-cx,0,cx-r.right), dy=Math.max(r.top-cy,0,cy-r.bottom), d=dx*dx+dy*dy;
+    if(d<bd){bd=d;best=el;} }
+  if(bd>90*90) best=null;
+  if(best!==hotEl){ setHot(best); hotSince=now; }
+  if(hotEl){
+    const k=(now-hotSince)/S.dwell;
+    hotEl.querySelector('.fill').style.height=Math.min(100,k*100)+'%';
+    if(k>=1){ press(hotEl.dataset.k); hotSince=now+250; }
+  }
+}
+function setHot(el){
+  if(hotEl){ hotEl.classList.remove('hot'); hotEl.querySelector('.fill').style.height='0'; }
+  hotEl=el; if(el) el.classList.add('hot');
+}
+
+// ---------- start ----------
+$('bGo').onclick = async ()=>{
+  $('sErr').textContent='';
+  try{ speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); }catch(e){}
+  try{
+    if(!navigator.mediaDevices?.getUserMedia) throw new Error('This page needs HTTPS for the camera.');
+    $('bGo').textContent='Starting camera...';
+    await startCam();
+    $('bGo').textContent='Loading face model (about 4 MB)...';
+    await initTracker();
+    running=true; $('start').style.display='none'; syncS(); loop();
+    model=loadModel(); if(!model) calibrate();
+  }catch(e){
+    $('bGo').textContent='Start camera and calibrate';
+    $('sErr').textContent='Could not start: '+(e.message||e)+'. In Safari, allow the camera for this site (aA menu, Website Settings).';
+  }
+};
+$('bTouch').onclick=()=>{ $('start').style.display='none'; $('stat').textContent='touch only'; };
+syncS();
+}
+</script>
+</body>
+</html>
