@@ -33,6 +33,18 @@ header button.on{background:var(--acc);color:#06281b}
 #cal{position:fixed;inset:0;background:var(--bg);z-index:30;display:none}
 #cal .t{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--warn);transition:transform .5s}
 #cal .t::after{content:"";position:absolute;left:13px;top:13px;width:8px;height:8px;border-radius:50%;background:#000}
+#calM{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid var(--warn);display:none}
+#nudge{position:fixed;inset:0;z-index:34;background:rgba(15,26,23,.8);display:none}
+#ring{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 2px #000}
+#ring::after{content:"";position:absolute;left:24px;top:24px;width:8px;height:8px;border-radius:50%;background:#fff}
+#nudgeP{position:absolute;left:84px;right:84px;top:calc(50% + 50px);text-align:center;font-size:14px;opacity:.85;margin:0}
+#nudge .ar{position:absolute;border:0;border-radius:16px;background:var(--key2);color:var(--ink);font:700 17px system-ui}
+#aU,#aD{left:30%;width:40%;height:76px}#aU{top:calc(env(safe-area-inset-top) + 12px)}#aD{bottom:calc(env(safe-area-inset-bottom) + 76px)}
+#aL,#aR{top:38%;height:24%;width:72px}#aL{left:6px}#aR{right:6px}
+#nudge .ar:active{background:var(--acc);color:#06281b}
+#nudge .nb{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:10px}
+#nudge .nb button{flex:1;height:52px;border:0;border-radius:14px;font:700 16px system-ui;background:var(--key2);color:var(--ink)}
+#nudge #nDone{background:var(--acc);color:#06281b}
 #cal p{position:absolute;left:0;right:0;top:42%;text-align:center;opacity:.8;padding:0 30px}
 #start{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:28px;gap:14px}
 #start h1{font-size:34px;line-height:1.05;margin:0}
@@ -60,7 +72,7 @@ header button.on{background:var(--acc);color:#06281b}
     <video id="cam" playsinline muted autoplay></video>
     <canvas id="guide" title="Tap to enlarge"></canvas>
     <button id="bCal">Calib</button>
-    <button id="bCentre">Centre</button>
+    <button id="bNudge">Line up</button>
     <button id="bMode">Eyes</button>
     <button id="bPause">Pause</button>
     <button id="bSet">Dials</button>
@@ -70,14 +82,23 @@ header button.on{background:var(--acc);color:#06281b}
   <div id="grid"></div>
 </div>
 <div id="dot"></div>
-<div id="cal"><div class="t" id="calT"></div><p id="calP">Look at the dot. Keep your head still.</p></div>
+<div id="cal"><div class="t" id="calT"></div><div id="calM"></div><p id="calP">Look at the dot. Keep your head still.</p></div>
+<div id="nudge">
+  <div id="ring"></div>
+  <p id="nudgeP">Look at the ring. If the orange dot is not on it, tap an arrow to move the dot, then look back. Done when they match.</p>
+  <button class="ar" id="aU" data-x="0" data-y="-1">Up</button>
+  <button class="ar" id="aD" data-x="0" data-y="1">Down</button>
+  <button class="ar" id="aL" data-x="-1" data-y="0">Left</button>
+  <button class="ar" id="aR" data-x="1" data-y="0">Right</button>
+  <div class="nb"><button id="nAuto">Auto check</button><button id="nDone">Done</button></div>
+</div>
 <div id="panel">
   <p class="note">Typing is paused while this is open. Watch the orange dot as you move the dials.</p>
   <div id="dials"></div>
   <label class="row">Show gaze dot <input id="cDot" type="checkbox"></label>
   <label class="row">Correct for the phone moving closer or further <input id="cDrift" type="checkbox"></label>
   <div class="btns"><button id="bReset">Reset dials</button><button id="bClear">Clear text</button><button id="bClose">Done</button></div>
-  <p class="note">Jumpy: raise Steadiness. Dot lags: raise Quick moves. Dot will not reach the bottom: raise Up-down sensitivity or Shift up-down. Keys flicker between two: raise Key stickiness. Eyes mode uses where your irises point plus head angle. Head mode uses only head angle (point with your nose) and is steadier on a phone. Small box top left: dashed outline is where your face was at calibration, solid is now; tap it to enlarge. Centre fixes drift with one dot. Calib starts over.</p>
+  <p class="note">Jumpy: raise Steadiness. Dot lags: raise Quick moves. Dot will not reach the bottom: raise Up-down sensitivity or Shift up-down. Keys flicker between two: raise Key stickiness. Eyes mode uses where your irises point plus head angle. Head mode uses only head angle (point with your nose) and is steadier on a phone. Small box top left: dashed outline is where your face was at calibration, solid is now; tap it to enlarge. Line up shows a ring and the dot so you can nudge it with arrows, or run an Auto check. Calib starts over.</p>
 </div>
 <div id="start">
   <h1>Eye typing test</h1>
@@ -180,13 +201,13 @@ render();
 const px = v => (v>0?'+':'')+v+'px', times = v => v.toFixed(2)+'x';
 const DIALS = [
   {k:'dwell', label:'Hold time to select', min:400, max:2500, step:100, def:1000, fmt:v=>(v/1000).toFixed(1)+'s'},
-  {k:'steady', label:'Steadiness (less jumping)', min:1, max:20, step:1, def:12},
-  {k:'speed', label:'Quick moves follow faster', min:0, max:10, step:1, def:3},
-  {k:'gx', label:'Left-right sensitivity', min:0.2, max:2, step:0.05, def:0.8, fmt:times},
-  {k:'gy', label:'Up-down sensitivity', min:0.2, max:3, step:0.05, def:1.2, fmt:times},
+  {k:'steady', label:'Steadiness (less jumping)', min:1, max:20, step:1, def:18},
+  {k:'speed', label:'Quick moves follow faster', min:0, max:10, step:1, def:2},
+  {k:'gx', label:'Left-right sensitivity', min:0.2, max:2, step:0.05, def:0.6, fmt:times},
+  {k:'gy', label:'Up-down sensitivity', min:0.2, max:3, step:0.05, def:1.0, fmt:times},
   {k:'ox', label:'Shift left-right', min:-200, max:200, step:5, def:0, fmt:px},
   {k:'oy', label:'Shift up-down', min:-300, max:300, step:5, def:0, fmt:px},
-  {k:'stick', label:'Key stickiness', min:0, max:150, step:5, def:50, fmt:v=>v+'px'},
+  {k:'stick', label:'Key stickiness', min:0, max:150, step:5, def:80, fmt:v=>v+'px'},
   {k:'blink', label:'Ignore blinks (lower = ignore more)', min:0.4, max:1, step:0.05, def:0.7, fmt:v=>v>=1?'off':v.toFixed(2)},
 ];
 const DEF = Object.fromEntries(DIALS.map(d=>[d.k,d.def]));
@@ -334,22 +355,40 @@ async function calibrate(){
   saveModel();
   const err=samples.reduce((a,s)=>{const p=predictRaw(s.f);return a+Math.hypot(p.x-s.x,p.y-s.y);},0)/n;
   calErr=Math.round(err);
+  await check();
+  openNudge(true);
 }
-// one dot in the middle: shifts everything so where you look now lands where it should
-async function recentre(){
+// aim check: two dots; where it thought you looked is shown, and the average miss becomes the shift
+async function check(){
   if(!running||!model) return calibrate();
-  const c=$('cal'), t=$('calT'); c.style.display='block'; setPanel(false);
-  t.style.left=innerWidth/2+'px'; t.style.top=innerHeight/2+'px'; t.style.transform='scale(1.6)';
-  $('calP').textContent=''; await sleep(600); t.style.transform='scale(.7)';
-  const ps=(await collect(1000)).map(o=>predict(o,false)).filter(Boolean);
+  const c=$('cal'), t=$('calT'), m=$('calM'); c.style.display='block'; setPanel(false);
+  $('calP').textContent='Two more dots to check the aim.'; await sleep(1300); $('calP').textContent='';
+  const offs=[];
+  for(const py of [.3,.7]){
+    const X=innerWidth/2, Y=py*innerHeight;
+    t.style.left=X+'px'; t.style.top=Y+'px'; t.style.transform='scale(1.6)';
+    await sleep(650); t.style.transform='scale(.7)';
+    const ps=(await collect(1000)).map(o=>predict(o,false)).filter(Boolean);
+    if(ps.length<8) continue;
+    const mx=ps.reduce((a,p)=>a+p.x,0)/ps.length, my=ps.reduce((a,p)=>a+p.y,0)/ps.length;
+    offs.push([X-mx,Y-my]);
+    m.style.left=Math.max(10,Math.min(innerWidth-10,mx+model.rc.x))+'px'; m.style.top=Math.max(10,Math.min(innerHeight-10,my+model.rc.y))+'px'; m.style.display='block';
+    $('calP').textContent='Orange ring: where it thought you were looking'; await sleep(900);
+    m.style.display='none'; $('calP').textContent='';
+  }
   c.style.display='none';
-  if(ps.length<8) return;
-  model.rc={x:innerWidth/2-ps.reduce((a,p)=>a+p.x,0)/ps.length, y:innerHeight/2-ps.reduce((a,p)=>a+p.y,0)/ps.length};
-  saveModel(); fx.reset(); fy.reset();
+  if(offs.length){ model.rc={x:offs.reduce((a,o)=>a+o[0],0)/offs.length, y:offs.reduce((a,o)=>a+o[1],0)/offs.length}; saveModel(); fx.reset(); fy.reset(); }
 }
+// line-up screen: live dot and a ring in the middle; each arrow tap moves the dot 10px
+let nudgeOpen=false;
+function openNudge(on){ if(on&&!model) return; nudgeOpen=on; $('nudge').style.display=on?'block':'none'; if(on) setPanel(false); }
+document.querySelectorAll('#nudge .ar').forEach(b=>b.addEventListener('pointerdown',e=>{ e.preventDefault();
+  model.rc.x+=10*b.dataset.x; model.rc.y+=10*b.dataset.y; saveModel(); fx.reset(); fy.reset(); }));
+$('nDone').onclick=()=>openNudge(false);
+$('nAuto').onclick=async()=>{ openNudge(false); await check(); openNudge(true); };
 let calErr=null;
 $('bCal').onclick=()=>calibrate();
-$('bCentre').onclick=()=>recentre();
+$('bNudge').onclick=()=>model?openNudge(true):calibrate();
 
 // ---------- position guide: dashed = where your face was at calibration, solid = now ----------
 const gc=$('guide'), g=gc.getContext('2d');
@@ -400,7 +439,7 @@ function onFrame(now){
   const gx=fx.f(p.x,now), gy=fy.f(p.y,now);
   const cx=Math.max(0,Math.min(innerWidth,gx)), cy=Math.max(0,Math.min(innerHeight,gy));
   const dot=$('dot'); dot.style.left=cx+'px'; dot.style.top=cy+'px';
-  if(paused||panelOpen||guideBig){ setHot(null); return; }
+  if(paused||panelOpen||guideBig||nudgeOpen){ setHot(null); return; }
   // stay on the current key until the dot is clearly outside it (Key stickiness)
   if(hotEl){ const r=hotEl.getBoundingClientRect(), s=S.stick;
     if(cx>r.left-s&&cx<r.right+s&&cy>r.top-s&&cy<r.bottom+s) return dwell(now); }
