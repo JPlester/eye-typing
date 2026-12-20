@@ -98,6 +98,9 @@ header button.on{background:var(--acc);color:#06281b}
   <label class="row">Show gaze dot <input id="cDot" type="checkbox"></label>
   <label class="row">Correct for the phone moving closer or further <input id="cDrift" type="checkbox"></label>
   <label class="row">Keep learning from the keys I pick <input id="cLearn" type="checkbox"></label>
+  <label class="row">Calibration includes moving the phone <input id="cMove" type="checkbox"></label>
+  <div class="btns"><button id="bGyro">Allow motion (gyro)</button></div>
+  <p class="note" id="gyroMsg"></p>
   <div class="btns"><button id="bReset">Reset dials</button><button id="bClear">Clear text</button><button id="bClose">Done</button></div>
   <p class="note">Jumpy: raise Steadiness. Dot lags: raise Quick moves. Dot will not reach the bottom: raise Up-down sensitivity or Shift up-down. Keys flicker between two: raise Key stickiness. Eyes mode uses where your irises point plus head angle. Head mode uses only head angle (point with your nose) and is steadier on a phone. Small box top left: dashed outline is where your face was at calibration, solid is now; tap it to enlarge. Line up shows a ring and the dot so you can nudge it with arrows, or run an Auto check. Calib starts over.</p>
 </div>
@@ -204,7 +207,7 @@ const DIALS = [
   {k:'dwell', label:'Hold time to select', min:400, max:2500, step:100, def:1000, fmt:v=>(v/1000).toFixed(1)+'s'},
   {k:'steady', label:'Steadiness (less jumping)', min:1, max:20, step:1, def:18},
   {k:'speed', label:'Quick moves follow faster', min:0, max:10, step:1, def:2},
-  {k:'gx', label:'Left-right sensitivity', min:0.2, max:2, step:0.05, def:0.6, fmt:times},
+  {k:'gx', label:'Left-right sensitivity', min:0.2, max:2, step:0.05, def:1.0, fmt:times},
   {k:'gy', label:'Up-down sensitivity', min:0.2, max:3, step:0.05, def:1.0, fmt:times},
   {k:'ox', label:'Shift left-right', min:-200, max:200, step:5, def:0, fmt:px},
   {k:'oy', label:'Shift up-down', min:-300, max:300, step:5, def:0, fmt:px},
@@ -212,23 +215,25 @@ const DIALS = [
   {k:'blink', label:'Ignore blinks (lower = ignore more)', min:0.4, max:1, step:0.05, def:0.7, fmt:v=>v>=1?'off':v.toFixed(2)},
 ];
 const DEF = Object.fromEntries(DIALS.map(d=>[d.k,d.def]));
-const S = Object.assign({...DEF, dot:true, drift:true, learn:true, mode:'eyes'}, (()=>{try{const o=JSON.parse(localStorage.getItem('et_set2')||'{}');return o}catch(e){return{}}})());
-const saveS = () => { try{ localStorage.setItem('et_set2', JSON.stringify(S)); }catch(e){} };
+const S = Object.assign({...DEF, dot:true, drift:true, learn:true, movecal:true, mode:'eyes'}, (()=>{try{const o=JSON.parse(localStorage.getItem('et_set3')||'{}');return o}catch(e){return{}}})());
+const saveS = () => { try{ localStorage.setItem('et_set3', JSON.stringify(S)); }catch(e){} };
 $('dials').innerHTML = DIALS.map(d=>`<label class="d" for="r_${d.k}"><span>${d.label}</span><b id="v_${d.k}"></b><input id="r_${d.k}" type="range" min="${d.min}" max="${d.max}" step="${d.step}"></label>`).join('');
 DIALS.forEach(d=>{ $('r_'+d.k).oninput = e=>{ S[d.k]=+e.target.value; saveS(); syncS(); }; });
 function syncS(){
   DIALS.forEach(d=>{ $('r_'+d.k).value=S[d.k]; $('v_'+d.k).textContent=(d.fmt||String)(S[d.k]); });
-  $('cDot').checked=S.dot; $('cDrift').checked=S.drift; $('cLearn').checked=S.learn; $('bMode').textContent = S.mode==='eyes'?'Eyes':'Head';
+  $('cDot').checked=S.dot; $('cDrift').checked=S.drift; $('cLearn').checked=S.learn; $('cMove').checked=S.movecal; $('bMode').textContent = S.mode==='eyes'?'Eyes':'Head';
   $('dot').style.display = (S.dot && running) ? 'block':'none';
 }
 $('cDot').onchange=e=>{S.dot=e.target.checked;saveS();syncS();};
 $('cDrift').onchange=e=>{S.drift=e.target.checked;saveS();syncS();};
 $('cLearn').onchange=e=>{S.learn=e.target.checked;saveS();syncS();};
+$('cMove').onchange=e=>{S.movecal=e.target.checked;saveS();syncS();};
+$('bGyro').onclick=()=>askGyro();
 let panelOpen=false;
 const setPanel = on => { panelOpen=on; $('panel').style.display=on?'block':'none'; $('bSet').classList.toggle('on',on); };
 $('bSet').onclick=()=>setPanel(!panelOpen);
 $('bClose').onclick=()=>setPanel(false);
-$('bReset').onclick=()=>{ Object.assign(S,DEF,{drift:true,learn:true}); saveS(); syncS(); };
+$('bReset').onclick=()=>{ Object.assign(S,DEF,{drift:true,learn:true,movecal:true}); saveS(); syncS(); };
 $('bClear').onclick=()=>{text='';seq=[];render();};
 let paused=false;
 $('bPause').onclick=()=>{paused=!paused;$('bPause').classList.toggle('on',paused);$('bPause').textContent=paused?'Paused':'Pause';};
@@ -238,7 +243,17 @@ $('bMode').onclick=()=>{S.mode=S.mode==='eyes'?'head':'eyes';saveS();syncS();mod
 // phone tilt from the gyro (degrees): beta = tipped towards or away from you, gamma = tipped left or right
 let tiltB=0, tiltG=0, gyro=false;
 addEventListener('deviceorientation', e=>{ if(e.beta!=null){ tiltB=e.beta; tiltG=e.gamma; gyro=true; } });
-async function askGyro(){ try{ if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); }catch(e){} }
+let gyroState='not asked';
+async function askGyro(){
+  try{
+    if(typeof DeviceOrientationEvent==='undefined'){ gyroState='not supported'; }
+    else if(DeviceOrientationEvent.requestPermission){ gyroState=await DeviceOrientationEvent.requestPermission(); } // 'granted' or 'denied'
+    else gyroState='no permission needed';
+  }catch(e){ gyroState='error: '+(e.message||e); }
+  setTimeout(()=>{ $('gyroMsg').textContent = gyro ? 'Motion is coming through.' :
+    gyroState==='denied' ? 'iOS said no. Close this tab, open the link again and tap Allow, or turn on Settings, Apps, Safari, Motion and Orientation Access.' :
+    'Motion asked ('+gyroState+') but no readings yet.'; syncS(); }, 600);
+}
 let landmarker=null, video=$('cam'), running=false, lastT=-1, feat=null, fps=0, frames=0, fpsT=performance.now();
 // One frame gives: angle-like numbers (eyes, lids, head turn) and where the eyes sit in the camera picture.
 // pos.d is the distance between the outer eye corners as a share of picture width: bigger = phone closer.
@@ -300,7 +315,7 @@ function loop(){
 
 // ---------- calibration: ridge regression from features to screen x,y ----------
 let model=null, calib=null;
-const MKEY = () => 'et_model4_'+S.mode;
+const MKEY = () => 'et_model5_'+S.mode;
 function loadModel(){ try{ return JSON.parse(localStorage.getItem(MKEY())||'null'); }catch(e){ return null; } }
 function saveModel(){ try{ localStorage.setItem(MKEY(), JSON.stringify(model)); }catch(e){} }
 function solve(A,b){ // gaussian elimination
@@ -313,21 +328,37 @@ function solve(A,b){ // gaussian elimination
   }
   return A.map((r,i)=>r[n]/(r[i]||1e-9));
 }
+// Left-right is worked out only from left-right signals, up-down only from up-down ones:
+// eyes [eyeH, eyeV, irisX, irisY, lid, yaw, pitch, tiltB, tiltG, posX, posY], head [yaw, pitch, tiltB, tiltG, posX, posY]
+const MASKS={11:[[0,2,5,8,9],[1,3,4,6,7,10]], 6:[[0,3,4],[1,2,5]]};
 function fit(samples){
   const d=samples[0].f.length, mu=Array(d).fill(0), sd=Array(d).fill(0);
   samples.forEach(s=>s.f.forEach((v,i)=>mu[i]+=v/samples.length));
   samples.forEach(s=>s.f.forEach((v,i)=>sd[i]+=(v-mu[i])**2/samples.length));
   for(let i=0;i<d;i++) sd[i]=Math.sqrt(sd[i])||1;
-  const X=samples.map(s=>[1,...s.f.map((v,i)=>(v-mu[i])/sd[i])]);
-  const n=d+1, lam=0.5;
-  const XtX=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>X.reduce((a,r)=>a+r[i]*r[j],0)+(i===j&&i>0?lam:0)));
-  const w=['x','y'].map(ax=>solve(XtX, Array.from({length:n},(_,i)=>X.reduce((a,r,k)=>a+r[i]*samples[k][ax],0))));
-  return {mu,sd,w,W:innerWidth,H:innerHeight,rc:{x:0,y:0}};
+  const masks=MASKS[d]||[[...Array(d).keys()],[...Array(d).keys()]], lam=0.5;
+  const w=['x','y'].map((ax,a)=>{ const idx=masks[a], n=idx.length+1;
+    const X=samples.map(s=>[1,...idx.map(i=>(s.f[i]-mu[i])/sd[i])]);
+    const XtX=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>X.reduce((t,r)=>t+r[i]*r[j],0)+(i===j&&i>0?lam:0)));
+    return {idx, c:solve(XtX, Array.from({length:n},(_,i)=>X.reduce((t,r,k)=>t+r[i]*samples[k][ax],0)))}; });
+  const m={mu,sd,w,W:innerWidth,H:innerHeight,rc:{x:0,y:0},cal:{ax:1,bx:0,ay:1,by:0}};
+  m.cal=unsquash(m,samples);
+  return m;
+}
+function lin(m,f,a){ const w=m.w[a]; return w.c[0]+w.idx.reduce((t,i,k)=>t+w.c[k+1]*(f[i]-m.mu[i])/m.sd[i],0); }
+// A fit on noisy signals pulls every guess toward the middle. Averaging the guesses at each dot
+// removes the noise, so a straight line from those averages to the dots stretches it back out.
+function unsquash(m,samples){
+  const g={}; samples.forEach(s=>{ const k=s.x+','+s.y; (g[k]=g[k]||{x:s.x,y:s.y,px:0,py:0,n:0}); g[k].px+=lin(m,s.f,0); g[k].py+=lin(m,s.f,1); g[k].n++; });
+  const G=Object.values(g).filter(q=>q.n>=4).map(q=>({x:q.x,y:q.y,px:q.px/q.n,py:q.py/q.n}));
+  const line=(P,T)=>{ const n=P.length; if(n<3) return [1,0]; const mp=P.reduce((a,v)=>a+v,0)/n, mt=T.reduce((a,v)=>a+v,0)/n;
+    let c=0,v=0; P.forEach((p,i)=>{c+=(p-mp)*(T[i]-mt); v+=(p-mp)**2;}); const k=v>1e-6?Math.max(0.8,Math.min(3,c/v)):1; return [k, mt-k*mp]; };
+  const [ax,bx]=line(G.map(q=>q.px),G.map(q=>q.x)), [ay,by]=line(G.map(q=>q.py),G.map(q=>q.y));
+  return {ax,bx,ay,by};
 }
 function predictRaw(f){
-  const x=[1,...f.map((v,i)=>(v-model.mu[i])/model.sd[i])];
-  const sx=innerWidth/model.W, sy=innerHeight/model.H;
-  return {x:x.reduce((a,v,i)=>a+v*model.w[0][i],0)*sx, y:x.reduce((a,v,i)=>a+v*model.w[1][i],0)*sy};
+  const sx=innerWidth/model.W, sy=innerHeight/model.H, c=model.cal;
+  return {x:(c.ax*lin(model,f,0)+c.bx)*sx, y:(c.ay*lin(model,f,1)+c.by)*sy};
 }
 // raw guess, then the dials: sensitivity around the screen centre, shift, then the Centre correction
 function predict(o, withRc=true){
@@ -355,7 +386,7 @@ function unlearn(){
 }
 function refit(){
   const m2=fit(model.samples.concat(model.learned, model.learned)); // picked keys count double
-  model.mu=m2.mu; model.sd=m2.sd; model.w=m2.w; saveModel();
+  model.mu=m2.mu; model.sd=m2.sd; model.w=m2.w; model.cal=m2.cal; saveModel();
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function collect(ms){ calib=[]; await sleep(ms); const c=calib; calib=null; return c; }
@@ -376,6 +407,7 @@ async function calibrate(){
   }
   // second phase: same dots, but the phone moves. This teaches it the difference between your eyes
   // moving and the phone moving, which a still calibration never sees.
+  if(S.movecal){
   t.style.display='none';
   $('calP').textContent='Now keep your eyes on each dot and slowly move the phone a little: tilt it, twist it, bring it closer and further.';
   await sleep(3200); $('calP').textContent=''; t.style.display='block';
@@ -385,6 +417,7 @@ async function calibrate(){
     await sleep(550); t.style.transform='scale(.7)';
     (await collect(2200)).forEach(o=>samples.push({o,f:vec(o),x:X,y:Y}));
   }
+  }
   c.style.display='none';
   if(samples.length<30){ model=old; $('stat').textContent='calibration failed: face not seen, try more light'; return; }
   model=fit(samples); fx.reset(); fy.reset();
@@ -393,8 +426,8 @@ async function calibrate(){
   model.samples=samples.map(s=>({f:s.f,x:s.x,y:s.y})); model.learned=[];
   model.ref={cx:samples.reduce((a,s)=>a+s.o.pos.cx,0)/n, cy:samples.reduce((a,s)=>a+s.o.pos.cy,0)/n, d:samples.reduce((a,s)=>a+s.o.pos.d,0)/n};
   saveModel();
-  const err=samples.reduce((a,s)=>{const p=predictRaw(s.f);return a+Math.hypot(p.x-s.x,p.y-s.y);},0)/n;
-  calErr=Math.round(err);
+  const ex=samples.reduce((a,s)=>a+Math.abs(predictRaw(s.f).x-s.x),0)/n, ey=samples.reduce((a,s)=>a+Math.abs(predictRaw(s.f).y-s.y),0)/n;
+  calErr='x '+Math.round(ex)+' y '+Math.round(ey);
   await check();
   openNudge(true);
 }
@@ -473,7 +506,7 @@ function onFrame(now){
   if(feat==='blink') return; // hold everything through a blink
   if(calib && feat) calib.push(feat);
   const where=checkDrift();
-  $('stat').textContent = `${fps} fps | ${feat?'face ok':'no face'}${gyro?' | gyro':''}${where?' | '+where:''}${calErr!=null?' | calib '+calErr+'px':''}${model?'':' | not calibrated'}`;
+  $('stat').textContent = `${fps} fps | ${feat?'face ok':'no face'}${gyro?' | gyro on':' | gyro off'}${where?' | '+where:''}${calErr!=null?' | miss '+calErr+'px':''}${model?'':' | not calibrated'}`;
   const p = predict(feat);
   if(!p || calib){ setHot(null); return; }
   const gx=fx.f(p.x,now), gy=fy.f(p.y,now);
